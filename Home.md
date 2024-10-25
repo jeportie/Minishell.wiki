@@ -314,11 +314,81 @@ We use extreme programming techniques to maximize collaboration and code quality
 - **Continuous Feedback**: Regular check-ins and discussions about the code being written help ensure alignment and understanding.
 
 ### Git Workflow
-- **Branching Strategy**:
-  - Feature branches: Each new feature gets a dedicated branch (e.g., `feature/cd-command`).
-  - Bug fix branches: Issues are addressed on separate branches (e.g., `bugfix/memory-leak`).
+Here’s a comprehensive breakdown of the branching strategy tailored to your Minishell project:
 
-- **Pull Request Reviews**: Submit pull requests for code review. Include descriptive comments, addressing what was changed and why.
+---
+
+### 1. **Main Branch** (`main`)
+The `main` branch is the protected, production-ready branch with stringent access and testing requirements. It’s reserved for stable code and is primarily accessible for final releases or important patches.
+
+#### **Access and Restrictions**:
+- **Terminal Access with Password**: Only accessible through a terminal with password-protected authentication.
+- **File Push Policies**:
+  - Documentation files (e.g., `README.md`, `CHANGELOG.md`, `.todo.md`) can be updated without restrictions, allowing easy maintenance of project documentation.
+  - All code files and critical project resources must follow a strict workflow before merging.
+
+#### **Workflow**:
+1. **Linting**:
+   - Runs the **Norminette linter** to ensure code adheres to 42 school’s standards.
+2. **Testing**:
+   - Executes the **Check** and **CTest** test suites on a Linux runner, ideally within your custom Docker container (`jeportie/vjej:latest`) to guarantee environment consistency.
+3. **Review Process**:
+   - Requires **peer review** by both team members, with checks on both code quality and test reliability before a merge.
+4. **Merge Policy**:
+   - **Only pull requests** from the `develop` branch are allowed. Direct commits to `main` are restricted to prevent accidental changes.
+
+---
+
+### 2. **Development Branch** (`develop`)
+The `develop` branch is the primary branch for active development, holding the latest changes that are not yet considered stable enough for `main`. All new features, bug fixes, and experiments branch off from `develop` or a feature branch.
+
+#### **Workflow**:
+1. **Linting**:
+   - Similar to `main`, it enforces Norminette linting to ensure coding standards are met.
+2. **Testing**:
+   - Runs all tests from the **feature branch** initiating the pull request and those in the `develop` branch to maintain cohesion and avoid regressions.
+3. **Review Process**:
+   - Requires **code and test review** to check compatibility and functionality before merging into `develop`.
+
+#### **Merge Policy**:
+   - Accepts pull requests from **feature branches** (`pair_*` or individual branches) after the changes have passed the linting and testing stages and received approval.
+   - **Non-code files** (like `.md` files) are minimized in `develop` to avoid conflicts, especially in documentation changes and logs.
+
+---
+
+### 3. **Feature Branches**
+Feature branches are used for adding new functionality or fixing specific issues, and are categorized based on the task and team involvement. They are created from `develop` and are named according to the following convention:
+
+#### **Branch Types**:
+- **Pair Branches**: Named with a prefix such as `pair_*`, these branches are shared between pairs of developers for joint tasks.
+  - Example: `pair_cd_implementation` for implementing the `cd` command together.
+- **Individual Branches**: Named based on the developer’s name or initials (e.g., `greg_init`), these branches allow team members to work independently on separate tasks.
+  - Example: `greg_builtin_tests` for an individual working on tests for built-in commands.
+
+#### **Workflow**:
+1. **Development and Testing**:
+   - Local development happens on the feature branch, using **Check** and **CTest** locally to verify the functionality and reliability of new code before opening a pull request.
+2. **Pull Request**:
+   - Once ready, the feature branch can open a pull request to `develop`.
+   - It undergoes linting and testing against both `develop` and the feature branch’s new changes to ensure compatibility.
+
+---
+
+### 4. **Git Ignore Strategy**
+To avoid merge conflicts from automatically generated files, particularly in `develop` and feature branches, a strategic `.gitignore` is applied:
+
+- **Common Files**:
+  - `build/`, `test_src/build/`, `CMakeCache.txt`, `CMakeFiles/`, and log files (`*.log`), along with object files (`*.o`, `*.so`, `*.a`), are ignored globally.
+- **Automatic and Temporary Files**:
+  - `.bak` directories, compile logs, and cache files are excluded to prevent conflicts and clutter during merges.
+
+---
+
+### **Workflow Summary**
+- **Feature Branch** ⟶ **Develop**: Pull requests from feature branches go to `develop` with linting, testing, and peer review.
+- **Develop** ⟶ **Main**: When `develop` reaches stability, a pull request to `main` follows stricter checks with mandatory Norminette, Check, and CTest validations plus a final code review.
+
+This branching strategy provides a balance of stability for `main`, flexibility for active development in `develop`, and isolation for experimental features and individual tasks.
 
 ### Testing-Driven Development (TDD)
 1. **Write the Test First**: Begin by writing a unit test for the desired functionality.
