@@ -395,11 +395,11 @@ This branching strategy provides a balance of stability for `main`, flexibility 
 2. **Implement the Code**: Write the code to make the test pass.
 3. **Refactor**: Clean up the code while ensuring all tests still pass.
 
-## 5. Maintenance Manual
+## 7. Maintenance Manual
 
 ### Commands and Processes
 
-#### 5.1. Working with Branches
+#### 7.1. Working with Branches
 
 - **Creating a New Feature Branch from `develop`:**
 
@@ -421,14 +421,14 @@ This branching strategy provides a balance of stability for `main`, flexibility 
 
   - Go to GitHub and create a pull request from your feature branch to `develop`.
 
-#### 5.2. Code Reviews
+#### 7.2. Code Reviews
 
 - **Reviewing a Pull Request:**
 
   - Both pair programmers should review the code.
   - Use GitHub's review tools to comment on code and approve changes.
 
-#### 5.3. Running Tests Locally
+#### 7.3. Running Tests Locally
 
 - **Running Norminette:**
 
@@ -445,7 +445,7 @@ This branching strategy provides a balance of stability for `main`, flexibility 
   ctest --output-on-failure
   ```
 
-#### 5.4. Dealing with Merge Conflicts
+#### 7.4. Dealing with Merge Conflicts
 
 - **Pull Latest Changes Before Pushing:**
 
@@ -460,7 +460,7 @@ This branching strategy provides a balance of stability for `main`, flexibility 
   - Choose the correct code and remove conflict markers.
   - Add and commit the resolved files.
 
-#### 5.5. Maintaining Submodules
+#### 7.5. Maintaining Submodules
 
 - **Initializing Submodules:**
 
@@ -474,7 +474,7 @@ This branching strategy provides a balance of stability for `main`, flexibility 
   git submodule update --remote --merge
   ```
 
-#### 5.6. Updating the README To-Do List
+#### 7.6. Updating the README To-Do List
 
 - **Update `Minishell.todo.md`:**
 
