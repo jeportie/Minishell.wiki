@@ -602,14 +602,3 @@ int	main(void)
 ```
 
 ---
-
-
-## **Detailed Explanation**
-
-
-
-### **2. Refined Execution Strategy**
-
-To address these considerations, here's an enhanced execution strategy that emphasizes checking for pipe and logical operator nodes first:
-
-
