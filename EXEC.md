@@ -48,6 +48,20 @@ The **execution module** is a core component of the Minishell project, responsib
 
 The execution phase involves interpreting the AST to execute commands, manage built-ins, handle redirections and pipes, and manage environment variables. Here's a step-by-step strategy tailored to your existing project structure:
 
+### **Importance of Prioritizing Pipe and Logical Operator Nodes**
+
+#### **a. Environment Management in Forked Processes**
+
+- **Forking and Environment Isolation:** When you encounter a pipe or a logical operator in the AST, you typically need to fork a new process to handle the execution of commands connected by these operators. Forking creates a child process that inherits the parent's environment but operates independently. Changes made to environment variables in the child process (like `cd` or `export`) do not affect the parent shell's environment.
+  
+- **Consistency of Environment:** If you process simple commands without considering whether they are part of a pipeline or a logical operation, you might inadvertently execute built-in commands in the parent process. This can lead to unexpected behavior, such as the current directory changing globally when executing `cd` within a pipeline.
+
+#### **b. Handling Built-in Commands Appropriately**
+
+- **Built-ins in Pipelines:** Built-in commands like `cd` or `export` behave differently when executed in a pipeline. For example, executing `cd` in a subshell (child process) won't change the directory of the parent shell. Recognizing when a built-in is part of a pipeline allows you to decide whether to execute it in the current shell or a child process based on the desired behavior.
+
+- **Logical Operators Affect Execution Flow:** Logical operators (`&&`, `||`) determine whether subsequent commands should execute based on the success or failure of preceding commands. Properly handling these requires evaluating the exit status of commands, which is straightforward when commands are executed in separate processes.
+
 ### 2.1 High-Level Steps
 
 1. **AST Traversal:** Traverse the AST to identify and process each node based on its type.
@@ -588,3 +602,14 @@ int	main(void)
 ```
 
 ---
+
+
+## **Detailed Explanation**
+
+
+
+### **2. Refined Execution Strategy**
+
+To address these considerations, here's an enhanced execution strategy that emphasizes checking for pipe and logical operator nodes first:
+
+
