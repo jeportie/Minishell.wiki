@@ -48,8 +48,6 @@ Welcome to the **Minishell Execution Module** wiki! This document provides a com
 13. [Testing the Execution Module](#13-testing-the-execution-module)
     - [Unit Tests](#131-unit-tests)
     - [Example Test Case](#132-example-test-case)
-14. [Makefile Configuration](#14-makefile-configuration)
-15. [Summary](#15-summary)
 
 ---
 
