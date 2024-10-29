@@ -1,848 +1,464 @@
 # Minishell Execution Module Wiki
 
-Welcome to the **Minishell Execution Module** wiki! This document provides a comprehensive guide to understanding and implementing the execution (`exec`) part of the Minishell project. It covers the entire execution flow, from traversing the Abstract Syntax Tree (AST) to executing commands, handling redirections, pipelines, built-in commands, environment variables, and more. 
+Welcome to the **Minishell Execution Module** wiki! This document provides an in-depth guide to understanding and implementing the execution (`exec`) part of the Minishell project. It covers the entire execution flow, from traversing the Abstract Syntax Tree (AST) to executing commands, handling redirections, pipelines, built-in commands, environment variables, error handling, and signal management. Additionally, it includes illustrative examples to demonstrate various execution scenarios.
 
 ## Table of Contents
 
 1. [Overview](#1-overview)
-2. [Execution Flow](#2-execution-flow)
-   - [High-Level Execution Steps](#21-high-level-execution-steps)
-   - [Execution Flow Diagram](#22-execution-flow-diagram)
-3. [AST Traversal](#3-ast-traversal)
-   - [Recursive Traversal](#31-recursive-traversal)
-   - [Code Example](#32-code-example)
-4. [Command Execution](#4-command-execution)
-   - [Built-in Commands](#41-built-in-commands)
-     - [Implementation](#411-implementation)
-     - [Code Example](#412-code-example)
-   - [External Commands](#42-external-commands)
-     - [Implementation](#421-implementation)
-     - [Code Example](#422-code-example)
-5. [Handling Redirections](#5-handling-redirections)
-   - [Types of Redirections](#51-types-of-redirections)
-   - [Implementation](#52-implementation)
-   - [Code Example](#53-code-example)
-6. [Handling Pipelines](#6-handling-pipelines)
-   - [Pipeline Mechanism](#61-pipeline-mechanism)
-   - [Implementation](#62-implementation)
-   - [Code Example](#63-code-example)
-7. [Logical Operators](#7-logical-operators)
-   - [Types of Logical Operators](#71-types-of-logical-operators)
-   - [Implementation](#72-implementation)
-   - [Code Example](#73-code-example)
-8. [Subshells](#8-subshells)
-   - [Subshell Mechanism](#81-subshell-mechanism)
-   - [Implementation](#82-implementation)
-   - [Code Example](#83-code-example)
-9. [Environment Variable Management](#9-environment-variable-management)
-   - [Environment Structure](#91-environment-structure)
-   - [Implementation](#92-implementation)
-   - [Code Example](#93-code-example)
-10. [Error Handling](#10-error-handling)
-    - [Implementation](#101-implementation)
-    - [Code Example](#102-code-example)
-11. [Signal Handling](#11-signal-handling)
-    - [Implementation](#111-implementation)
-    - [Code Example](#112-code-example)
-12. [Integration with Existing Modules](#12-integration-with-existing-modules)
-13. [Testing the Execution Module](#13-testing-the-execution-module)
-    - [Unit Tests](#131-unit-tests)
-    - [Example Test Case](#132-example-test-case)
+2. [Execution Strategy](#2-execution-strategy)
+   - [2.1 High-Level Steps](#21-high-level-steps)
+   - [2.2 Detailed Steps](#22-detailed-steps)
+     - [2.2.1 AST Traversal](#221-ast-traversal)
+     - [2.2.2 Command Execution](#222-command-execution)
+       - [Built-in Commands](#built-in-commands)
+       - [External Commands](#external-commands)
+     - [2.2.3 Redirections and Pipelines](#223-redirections-and-pipelines)
+       - [Redirections](#redirections)
+       - [Pipelines](#pipelines)
+     - [2.2.4 Environment Management](#224-environment-management)
+     - [2.2.5 Error Handling](#225-error-handling)
+     - [2.2.6 Signal Handling](#226-signal-handling)
+   - [2.3 Execution Flow Diagram](#23-execution-flow-diagram)
+3. [Execution Flow Examples](#3-execution-flow-examples)
+   - [Example 1: Simple Command](#example-1-simple-command)
+   - [Example 2: Command with Output Redirection](#example-2-command-with-output-redirection)
+   - [Example 3: Command with Input Redirection](#example-3-command-with-input-redirection)
+   - [Example 4: Pipeline between Two Commands](#example-4-pipeline-between-two-commands)
+   - [Example 5: Pipeline with Multiple Commands](#example-5-pipeline-with-multiple-commands)
+   - [Example 6: Command with Append Redirection](#example-6-command-with-append-redirection)
+   - [Example 7: Command with Here-Document Redirection](#example-7-command-with-here-document-redirection)
+   - [Example 8: Logical AND Operator](#example-8-logical-and-operator)
+   - [Example 9: Logical OR Operator](#example-9-logical-or-operator)
+   - [Example 10: Complex Command with Pipes, Redirections, and Logical Operators](#example-10-complex-command-with-pipes-redirections-and-logical-operators)
+4. [Integration with Existing Modules](#4-integration-with-existing-modules)
+5. [Testing the Execution Module](#5-testing-the-execution-module)
+   - [5.1 Unit Tests](#51-unit-tests)
+   - [5.2 Example Test Case](#52-example-test-case)
+
 
 ---
 
 ## 1. Overview
 
-The execution module is responsible for interpreting the parsed commands (represented as an AST) and executing them accordingly. It handles built-in commands, external programs, redirections, pipelines, logical operators, subshells, environment variables, error handling, and signal management. The module ensures that user commands are executed accurately and efficiently, mimicking the behavior of standard Unix shells like `bash` or `sh`.
+The **execution module** is a core component of the Minishell project, responsible for interpreting and executing user commands. It processes the parsed commands represented as an Abstract Syntax Tree (AST) and handles various functionalities such as executing built-in commands, running external programs, managing input/output redirections, setting up pipelines, handling logical operators, managing environment variables, and ensuring robust error and signal handling.
 
 ---
 
-## 2. Execution Flow
+## 2. Execution Strategy
 
-### 2.1 High-Level Execution Steps
+The execution phase involves interpreting the AST to execute commands, manage built-ins, handle redirections and pipes, and manage environment variables. Here's a step-by-step strategy tailored to your existing project structure:
 
-The execution process involves several key steps:
+### 2.1 High-Level Steps
 
-1. **AST Traversal:** Recursively navigate the AST to process each node based on its type.
+1. **AST Traversal:** Traverse the AST to identify and process each node based on its type.
 2. **Command Execution:**
-   - **Built-in Commands:** Execute internally without spawning new processes.
+   - **Built-in Commands:** Handle internally without spawning new processes.
    - **External Commands:** Use `fork()`, `execve()`, and `waitpid()` to execute.
 3. **Redirections and Pipelines:** Set up input/output redirections and inter-process communication via pipes.
-4. **Logical Operators:** Handle conditional execution (`&&`, `||`).
-5. **Subshells:** Execute commands within a subshell context.
-6. **Environment Management:** Ensure environment variables are correctly managed and passed to executed commands.
-7. **Error Handling:** Implement robust error checking and reporting.
-8. **Signal Handling:** Manage signals appropriately during execution.
+4. **Environment Management:** Ensure environment variables are correctly passed and managed.
+5. **Error Handling:** Implement robust error checking and handling mechanisms.
+6. **Signal Handling:** Manage signals appropriately during execution.
 
-### 2.2 Execution Flow Diagram
+### 2.2 Detailed Steps
 
-Below is a schematic representation of the execution flow:
+#### 2.2.1 AST Traversal
+
+- **Approach:** Implement a recursive traversal of the AST. Depending on the node type, perform actions such as executing commands, setting up pipes, handling redirections, etc.
+- **Function:** `ms_execute_ast(t_ast_node *node, t_shell *shell)`
+
+#### 2.2.2 Command Execution
+
+##### Built-in Commands
+
+- **Identification:** Check if the command is a built-in (e.g., `cd`, `echo`, `pwd`, etc.).
+- **Execution:** Execute the built-in directly within the shell without spawning a new process.
+- **Function Example:** `ms_execute_builtin(t_cmd_node *cmd, t_shell *shell)`
+
+##### External Commands
+
+- **Execution Flow:**
+  1. **Fork a New Process:** Use `fork()` to create a child process.
+  2. **In Child Process:**
+     - **Set Up Redirections:** Apply any input/output redirections.
+     - **Execute Command:** Use `execve()` to run the external command.
+  3. **In Parent Process:**
+     - **Wait for Child:** Use `waitpid()` to wait for the child process to finish.
+- **Function Example:** `ms_execute_external(t_cmd_node *cmd, t_shell *shell)`
+
+#### 2.2.3 Redirections and Pipelines
+
+##### Redirections
+
+- **Types:** Input (`<`), output (`>`), append (`>>`), here-document (`<<`).
+- **Setup:** Before executing a command, set up the necessary file descriptors using `dup2()`, `open()`, etc.
+- **Function Example:** `ms_handle_redirections(t_redirect_node *redir, t_shell *shell)`
+
+##### Pipelines
+
+- **Setup:** Create pipes using `pipe()`, connect the output of one command to the input of the next.
+- **Execution Flow:** For each command in the pipeline, fork a new process and set up the appropriate file descriptors.
+- **Function Example:** `ms_execute_pipeline(t_pipe_node *pipe_node, t_shell *shell)`
+
+#### 2.2.4 Environment Management
+
+- **Environment Variables:**
+  - **Access:** Use `t_env_data` within `t_shell` to manage environment variables.
+  - **Pass to Executables:** Ensure that the environment is correctly passed to external commands via the `execve()` function.
+- **Function Example:** `ms_get_envp(t_env_data *env_data)`
+
+#### 2.2.5 Error Handling
+
+- **Robustness:** After each critical operation (e.g., `fork()`, `execve()`, `open()`), check for errors and handle them gracefully.
+- **Reporting:** Use `perror()` or custom error messages to inform the user of issues.
+- **Function Example:** Centralized error handling functions, e.g., `ms_handle_error(const char *msg)`
+
+#### 2.2.6 Signal Handling
+
+- **During Execution:** Ensure that signals like `Ctrl-C` and `Ctrl-\` are handled appropriately during command execution.
+- **Function Example:** Modify or reuse existing signal handling functions from `minishell.h`.
+
+### 2.3 Execution Flow Diagram
+
+Below is a schematic representation of the refined execution flow, prioritizing pipes and logical operators to ensure proper environment management:
+
+```plaintext
+ms_execute_ast(node, shell)
+    |
+    +-- if node is PIPE or LOGICAL_OPERATOR:
+    |       execute_pipeline_or_logic(node, shell)
+    |
+    +-- else if node is COMMAND:
+    |       if built-in and not part of PIPE or LOGIC:
+    |           execute_builtin(cmd, shell)
+    |       else:
+    |           execute_external(cmd, shell)
+    |
+    +-- if node has REDIRECTION:
+            handle_redirections(redir_node, shell)
+```
+
+---
+
+## 3. Execution Flow Examples
+
+To illustrate the execution strategy, let's explore ten different command scenarios, ranging from simple commands to complex combinations involving pipes, redirections, here-documents, and logical operators.
+
+### Example 1: Simple Command
+
+**Command:** `ls -la`
+
+**Execution Steps:**
+
+1. **AST Traversal:**
+   - Node Type: `NODE_COMMAND`
+   - Command: `ls` with arguments `-la`
+2. **Command Execution:**
+   - Identify as an external command.
+   - Fork a child process.
+3. **Child Process:**
+   - Execute `ls -la` using `execve()`.
+4. **Parent Process:**
+   - Wait for the child process to finish.
+   - Retrieve the exit status.
+
+**Outcome:** Lists all files in the current directory in long format, including hidden files.
+
+---
+
+### Example 2: Command with Output Redirection
+
+**Command:** `echo "Hello, World!" > hello.txt`
+
+**Execution Steps:**
+
+1. **AST Traversal:**
+   - Node Type: `NODE_COMMAND` with a redirection (`NODE_REDIRECT_OUT`)
+   - Command: `echo` with argument `"Hello, World!"`
+   - Redirection: Output redirected to `hello.txt`
+2. **Redirection Handling:**
+   - Open `hello.txt` with flags `O_WRONLY | O_CREAT | O_TRUNC`.
+   - Use `dup2()` to redirect `STDOUT_FILENO` to the file descriptor of `hello.txt`.
+3. **Command Execution:**
+   - Identify `echo` as a built-in command.
+   - Execute `ms_execute_builtin()` within the parent process.
+4. **Outcome:** Writes "Hello, World!" to `hello.txt`, overwriting the file if it exists or creating it otherwise.
+
+---
+
+### Example 3: Command with Input Redirection
+
+**Command:** `wc -l < hello.txt`
+
+**Execution Steps:**
+
+1. **AST Traversal:**
+   - Node Type: `NODE_COMMAND` with a redirection (`NODE_REDIRECT_IN`)
+   - Command: `wc` with argument `-l`
+   - Redirection: Input redirected from `hello.txt`
+2. **Redirection Handling:**
+   - Open `hello.txt` with flag `O_RDONLY`.
+   - Use `dup2()` to redirect `STDIN_FILENO` to the file descriptor of `hello.txt`.
+3. **Command Execution:**
+   - Identify `wc` as an external command.
+   - Fork a child process.
+4. **Child Process:**
+   - Execute `wc -l` using `execve()`.
+5. **Parent Process:**
+   - Wait for the child process to finish.
+   - Retrieve the exit status.
+
+**Outcome:** Counts the number of lines in `hello.txt` and outputs the result.
+
+---
+
+### Example 4: Pipeline Between Two Commands
+
+**Command:** `ls -la | grep ".c"`
+
+**Execution Steps:**
+
+1. **AST Traversal:**
+   - Node Type: `NODE_PIPE`
+   - Left Child: `NODE_COMMAND` (`ls -la`)
+   - Right Child: `NODE_COMMAND` (`grep ".c"`)
+2. **Pipeline Handling:**
+   - Create a pipe using `pipe()`.
+   - Fork the first child process for `ls -la`.
+3. **First Child Process (`ls -la`):**
+   - Redirect `STDOUT_FILENO` to the write end of the pipe using `dup2()`.
+   - Close unused file descriptors.
+   - Execute `ls -la` using `execve()`.
+4. **Fork the Second Child Process for `grep ".c"`:**
+   - Redirect `STDIN_FILENO` to the read end of the pipe using `dup2()`.
+   - Close unused file descriptors.
+   - Execute `grep ".c"` using `execve()`.
+5. **Parent Process:**
+   - Close both ends of the pipe.
+   - Wait for both child processes to finish.
+   - Retrieve the exit status of `grep ".c"`.
+
+**Outcome:** Lists all `.c` files in the current directory with detailed information.
+
+---
+
+### Example 5: Pipeline with Multiple Commands
+
+**Command:** `cat file.txt | grep "error" | sort`
+
+**Execution Steps:**
+
+1. **AST Traversal:**
+   - Node Type: `NODE_PIPE`
+   - Left Child: `NODE_PIPE`
+     - Left Child: `NODE_COMMAND` (`cat file.txt`)
+     - Right Child: `NODE_COMMAND` (`grep "error"`)
+   - Right Child: `NODE_COMMAND` (`sort`)
+2. **First Pipeline Handling (`cat file.txt | grep "error"`):**
+   - Create a pipe.
+   - Fork child for `cat file.txt`:
+     - Redirect `STDOUT_FILENO` to the pipe's write end.
+     - Execute `cat file.txt`.
+   - Fork child for `grep "error"`:
+     - Redirect `STDIN_FILENO` to the pipe's read end.
+     - Execute `grep "error"`.
+3. **Second Pipeline Handling (`grep "error" | sort`):**
+   - Create another pipe.
+   - Fork child for `grep "error"`:
+     - Redirect `STDOUT_FILENO` to the new pipe's write end.
+     - Execute `grep "error"`.
+   - Fork child for `sort`:
+     - Redirect `STDIN_FILENO` to the new pipe's read end.
+     - Execute `sort`.
+4. **Parent Process:**
+   - Close all pipe file descriptors.
+   - Wait for all child processes to finish.
+   - Retrieve the exit status of `sort`.
+
+**Outcome:** Reads `file.txt`, filters lines containing "error", sorts them, and displays the sorted list.
+
+---
+
+### Example 6: Command with Append Redirection
+
+**Command:** `echo "New Entry" >> log.txt`
+
+**Execution Steps:**
+
+1. **AST Traversal:**
+   - Node Type: `NODE_COMMAND` with a redirection (`NODE_REDIRECT_APPEND`)
+   - Command: `echo` with argument `"New Entry"`
+   - Redirection: Output appended to `log.txt`
+2. **Redirection Handling:**
+   - Open `log.txt` with flags `O_WRONLY | O_CREAT | O_APPEND`.
+   - Use `dup2()` to redirect `STDOUT_FILENO` to the file descriptor of `log.txt`.
+3. **Command Execution:**
+   - Identify `echo` as a built-in command.
+   - Execute `ms_execute_builtin()` within the parent process.
+4. **Outcome:** Appends "New Entry" to `log.txt` without altering existing content.
+
+---
+
+### Example 7: Command with Here-Document Redirection
+
+**Command:** `grep "start" << EOF`
+
+**Execution Steps:**
+
+1. **AST Traversal:**
+   - Node Type: `NODE_COMMAND` with a redirection (`NODE_REDIRECT_HEREDOC`)
+   - Command: `grep` with argument `"start"`
+   - Redirection: Here-document with delimiter `EOF`
+2. **Redirection Handling:**
+   - Read input from the user until the delimiter `EOF` is encountered.
+   - Create a temporary file or pipe to hold the input data.
+   - Use `dup2()` to redirect `STDIN_FILENO` to the temporary input source.
+3. **Command Execution:**
+   - Identify `grep` as an external command.
+   - Fork a child process.
+4. **Child Process:**
+   - Execute `grep "start"` using `execve()`.
+5. **Parent Process:**
+   - Wait for the child process to finish.
+   - Retrieve the exit status.
+6. **Outcome:** Filters lines containing "start" from the provided here-document input.
+
+**Note:** Implementing here-documents involves more intricate handling of input streams, which may require additional functions to manage temporary data sources.
+
+---
+
+### Example 8: Logical AND Operator
+
+**Command:** `mkdir new_folder && cd new_folder`
+
+**Execution Steps:**
+
+1. **AST Traversal:**
+   - Node Type: `NODE_LOGICAL_OPERATOR` (`NODE_AND`)
+   - Left Child: `NODE_COMMAND` (`mkdir new_folder`)
+   - Right Child: `NODE_COMMAND` (`cd new_folder`)
+2. **Logical Operator Handling:**
+   - Execute the left command `mkdir new_folder`.
+     - Identify as an external command.
+     - Fork a child process.
+     - Execute `mkdir new_folder` using `execve()`.
+   - Check the exit status of `mkdir new_folder`.
+   - Since it's a logical AND (`&&`), execute `cd new_folder` only if `mkdir` succeeds (exit status `0`).
+3. **Command Execution (`cd new_folder`):**
+   - Identify `cd` as a built-in command.
+   - Execute `ms_execute_builtin()` within the parent process.
+4. **Outcome:** Creates `new_folder` and changes the current directory to `new_folder` only if the directory creation is successful.
+
+---
+
+### Example 9: Logical OR Operator
+
+**Command:** `cd nonexistent_dir || echo "Directory does not exist"`
+
+**Execution Steps:**
+
+1. **AST Traversal:**
+   - Node Type: `NODE_LOGICAL_OPERATOR` (`NODE_OR`)
+   - Left Child: `NODE_COMMAND` (`cd nonexistent_dir`)
+   - Right Child: `NODE_COMMAND` (`echo "Directory does not exist"`)
+2. **Logical Operator Handling:**
+   - Execute the left command `cd nonexistent_dir`.
+     - Identify as a built-in command.
+     - Execute `ms_execute_builtin()` within the parent process.
+   - Check the exit status of `cd nonexistent_dir`.
+   - Since it's a logical OR (`||`), execute `echo "Directory does not exist"` only if `cd` fails (non-zero exit status).
+3. **Command Execution (`echo "Directory does not exist"`):**
+   - Identify `echo` as a built-in command.
+   - Execute `ms_execute_builtin()` within the parent process.
+4. **Outcome:** Attempts to change directory to `nonexistent_dir`. If it fails, outputs "Directory does not exist".
+
+---
+
+### Example 10: Complex Command with Pipes, Redirections, and Logical Operators
+
+**Command:** `cat < input.txt | grep "error" && echo "Errors found" > errors.log || echo "No errors"`
+
+**Execution Steps:**
+
+1. **AST Traversal:**
+   - Node Type: `NODE_LOGICAL_OPERATOR` (`NODE_AND`)
+   - Left Child: `NODE_PIPE`
+     - Left Child: `NODE_COMMAND` (`cat < input.txt`)
+       - Redirection: Input from `input.txt`
+     - Right Child: `NODE_COMMAND` (`grep "error"`)
+   - Right Child: `NODE_LOGICAL_OPERATOR` (`NODE_OR`)
+     - Left Child: `NODE_COMMAND` (`echo "Errors found" > errors.log`)
+       - Redirection: Output to `errors.log`
+     - Right Child: `NODE_COMMAND` (`echo "No errors"`)
+2. **Logical Operator Handling (`&&`):**
+   - Execute the left side: `cat < input.txt | grep "error"`
+     - **Pipeline Handling:**
+       - **Redirection in `cat`:**
+         - Open `input.txt` with `O_RDONLY`.
+         - Redirect `STDIN_FILENO` to `input.txt` using `dup2()`.
+       - **Fork Processes:**
+         - Fork child for `cat`:
+           - Execute `cat` with input from `input.txt`.
+         - Fork child for `grep "error"`:
+           - Redirect `STDIN_FILENO` to the pipe's read end.
+           - Execute `grep "error"`.
+     - Wait for both child processes to finish.
+     - Check the exit status of `grep "error"`.
+   - Since it's a logical AND (`&&`), execute `echo "Errors found" > errors.log` only if the pipeline succeeds (exit status `0`).
+3. **Command Execution (`echo "Errors found" > errors.log`):**
+   - Handle redirection:
+     - Open `errors.log` with `O_WRONLY | O_CREAT | O_TRUNC`.
+     - Redirect `STDOUT_FILENO` to `errors.log` using `dup2()`.
+   - Execute `echo` as a built-in command within the parent process.
+4. **Logical OR Handling (`|| echo "No errors"`):**
+   - If the pipeline fails (non-zero exit status), execute `echo "No errors"`.
+     - Handle as a built-in command.
+5. **Outcome:**
+   - If `grep "error"` finds matches, "Errors found" is written to `errors.log`.
+   - If no matches are found, "No errors" is displayed.
+
+**Visualization:**
 
 ```plaintext
 +-------------------+
-|  User Input       |
+| Logical AND (&&)   |
 +---------+---------+
           |
           v
-+---------+---------+
-| Tokenization      |
-+---------+---------+
+    +-----+-----+
+    |   PIPE    |
+    +-----+-----+
+          |
+   +------+------+
+   |             |
+   v             v
++----+----+   +----+----+
+| cat <   |   | grep    |
+| input.txt | | "error" |
++----+----+   +----+----+
           |
           v
 +---------+---------+
-| AST Parsing       |
+| Logical OR (||)    |
 +---------+---------+
           |
           v
-+---------+---------+
-| Execute AST        |
-+---------+---------+
-          |
-          v
-+---------+---------+
-| Traverse AST Node  |
-| - Determine Type   |
-| - Execute Accordingly|
-+---------+---------+
-          |
-          +--------------------------------------------+
-          |                                            |
-          v                                            v
-+---------+---------+                        +---------+---------+
-| Command Execution |                        | Handle Redirections|
-+---------+---------+                        +---------+---------+
-          |                                            |
-          |                                            |
-          v                                            v
-+---------+---------+                        +---------+---------+
-| Built-in or      |                        | Setup File         |
-| External Command |                        | Descriptors        |
-+---------+---------+                        +---------+---------+
-          |                                            |
-          v                                            v
-+---------+---------+                        +---------+---------+
-| Execute Command   |                        | Continue Execution |
-+---------+---------+                        +--------------------+
-          |
-          v
-+---------+---------+
-| Handle Pipelines  |
-+-------------------+
+    +-----+-----+
+    | echo      |
+    | "No errors"|
+    +-----------+
 ```
 
 ---
 
-## 3. AST Traversal
+## 4. Integration with Existing Modules
 
-### 3.1 Recursive Traversal
+The execution module seamlessly integrates with existing modules such as **Tokenization** and **AST Parsing**. Here's how the components interact:
 
-The core of the execution module is the ability to traverse the AST recursively. Each node in the AST represents a specific operation or command. The traversal involves:
+1. **Tokenization:** User input is first tokenized into a linked list of tokens using the tokenizer.
+2. **AST Parsing:** The tokenizer's output is then parsed into an AST representing the command structure.
+3. **Execution:** The execution module traverses the AST and executes the commands accordingly.
 
-1. **Identify Node Type:** Determine the type of the current AST node (e.g., command, pipe, redirection).
-2. **Process Node:** Execute actions based on the node type.
-3. **Recurse:** For nodes with child nodes (e.g., pipes, logical operators), recursively traverse and execute the child nodes.
-
-### 3.2 Code Example
-
-**`exec.c`**
-
-```c
-#include "exec.h"
-
-/**
- * ms_execute_ast - Executes the AST starting from the given node.
- * @node: The current AST node.
- * @shell: The shell state containing environment and other data.
- *
- * Return: Status code of execution.
- */
-int	ms_execute_ast(t_ast_node *node, t_shell *shell)
-{
-	int	status = 0;
-
-	if (!node)
-		return (0);
-
-	switch (node->type)
-	{
-		case NODE_COMMAND:
-			status = ms_execute_command(&node->data.command, shell);
-			break;
-		case NODE_PIPE:
-			status = ms_execute_pipeline(&node->data.pipe, shell);
-			break;
-		case NODE_REDIRECT_IN:
-		case NODE_REDIRECT_OUT:
-		case NODE_REDIRECT_APPEND:
-		case NODE_REDIRECT_HEREDOC:
-			status = ms_handle_redirections(&node->data.redirect, shell);
-			break;
-		case NODE_AND:
-		case NODE_OR:
-			status = ms_execute_logical(&node->data.logic, shell);
-			break;
-		case NODE_SUBSHELL:
-			status = ms_execute_subshell(&node->data.subshell, shell);
-			break;
-		default:
-			ms_handle_error("Unknown AST node type");
-			status = 1;
-			break;
-	}
-	return (status);
-}
-```
-
----
-
-## 4. Command Execution
-
-Commands in Minishell can be either built-in commands or external executables. The execution module differentiates between these two types and handles them accordingly.
-
-### 4.1 Built-in Commands
-
-Built-in commands are executed directly within the shell process without spawning new child processes. Examples include `cd`, `echo`, `pwd`, `export`, `unset`, `env`, and `exit`.
-
-#### 4.1.1 Implementation
-
-1. **Identify Built-in:** Check if the command is a built-in using a helper function.
-2. **Execute Built-in:** Call the corresponding built-in function to perform the operation.
-
-#### 4.1.2 Code Example
-
-**`execute_command.c`**
-
-```c
-#include "exec.h"
-
-/**
- * ms_execute_command - Executes a command node.
- * @cmd: The command node containing arguments.
- * @shell: The shell state.
- *
- * Return: Status code of execution.
- */
-int	ms_execute_command(t_cmd_node *cmd, t_shell *shell)
-{
-	if (ms_is_builtin(cmd->argv[0]))
-		return (ms_execute_builtin(cmd, shell));
-	else
-		return (ms_execute_external(cmd, shell));
-}
-```
-
-**`execute_builtin.c`**
-
-```c
-#include "exec.h"
-
-/**
- * ms_execute_builtin - Executes a built-in command.
- * @cmd: The command node containing arguments.
- * @shell: The shell state.
- *
- * Return: Status code of execution.
- */
-int	ms_execute_builtin(t_cmd_node *cmd, t_shell *shell)
-{
-	if (ft_strcmp(cmd->argv[0], "cd") == 0)
-		return (ms_builtin_cd(cmd, shell));
-	else if (ft_strcmp(cmd->argv[0], "echo") == 0)
-		return (ms_builtin_echo(cmd, shell));
-	else if (ft_strcmp(cmd->argv[0], "pwd") == 0)
-		return (ms_builtin_pwd(cmd, shell));
-	else if (ft_strcmp(cmd->argv[0], "export") == 0)
-		return (ms_builtin_export(cmd, shell));
-	else if (ft_strcmp(cmd->argv[0], "unset") == 0)
-		return (ms_builtin_unset(cmd, shell));
-	else if (ft_strcmp(cmd->argv[0], "env") == 0)
-		return (ms_builtin_env(cmd, shell));
-	else if (ft_strcmp(cmd->argv[0], "exit") == 0)
-		return (ms_builtin_exit(cmd, shell));
-	else
-	{
-		ms_handle_error("Unknown built-in command");
-		return (1);
-	}
-}
-
-/**
- * Example implementation of the 'cd' built-in command.
- */
-int	ms_builtin_cd(t_cmd_node *cmd, t_shell *shell)
-{
-	if (cmd->argc < 2)
-	{
-		ms_handle_error("cd: missing argument");
-		return (1);
-	}
-	if (chdir(cmd->argv[1]) != 0)
-	{
-		perror("cd");
-		return (1);
-	}
-	return (0);
-}
-```
-
-### 4.2 External Commands
-
-External commands are executed by spawning a new child process using `fork()` and replacing the child process image with the desired executable using `execve()`. The parent process waits for the child to complete using `waitpid()`.
-
-#### 4.2.1 Implementation
-
-1. **Fork a New Process:** Use `fork()` to create a child process.
-2. **Child Process:**
-   - Set up redirections if any.
-   - Execute the external command using `execve()`.
-3. **Parent Process:**
-   - Wait for the child process to finish using `waitpid()`.
-   - Retrieve and return the exit status.
-
-#### 4.2.2 Code Example
-
-**`execute_external.c`**
-
-```c
-#include "exec.h"
-
-/**
- * ms_execute_external - Executes an external command.
- * @cmd: The command node containing arguments.
- * @shell: The shell state.
- *
- * Return: Status code of execution.
- */
-int	ms_execute_external(t_cmd_node *cmd, t_shell *shell)
-{
-	pid_t	pid;
-	int		status;
-
-	pid = fork();
-	if (pid < 0)
-	{
-		ms_handle_error("fork failed");
-		return (1);
-	}
-	if (pid == 0)
-	{
-		/* Child Process */
-		char	**envp = ms_get_envp(shell->env_data);
-		if (execve(cmd->argv[0], cmd->argv, envp) == -1)
-		{
-			perror("execve");
-			exit(EXIT_FAILURE);
-		}
-	}
-	else
-	{
-		/* Parent Process */
-		waitpid(pid, &status, 0);
-		if (WIFEXITED(status))
-			return (WEXITSTATUS(status));
-		else
-			return (1);
-	}
-}
-```
-
----
-
-## 5. Handling Redirections
-
-Redirections allow users to redirect input and output streams of commands. Minishell supports the following redirections:
-
-- `>`: Redirect standard output to a file (overwrite).
-- `>>`: Redirect standard output to a file (append).
-- `<`: Redirect standard input from a file.
-- `<<`: Here-document (input redirection from a string).
-
-### 5.1 Types of Redirections
-
-| Operator | Description                                   |
-|----------|-----------------------------------------------|
-| `>`      | Redirects standard output to a file (overwrite). |
-| `>>`     | Redirects standard output to a file (append).    |
-| `<`      | Redirects standard input from a file.            |
-| `<<`     | Here-document: redirects input from a string.    |
-
-### 5.2 Implementation
-
-1. **Identify Redirection Type:** Determine the type of redirection based on the AST node.
-2. **Open Target File:** Use `open()` with appropriate flags and permissions.
-3. **Duplicate File Descriptor:** Use `dup2()` to redirect the standard input/output to the target file.
-4. **Close Unnecessary File Descriptors:** Ensure that file descriptors are properly closed after duplication.
-
-### 5.3 Code Example
-
-**`handle_redirections.c`**
-
-```c
-#include "exec.h"
-
-/**
- * ms_handle_redirections - Handles input/output redirections.
- * @redir: The redirection node containing type and filename.
- * @shell: The shell state.
- *
- * Return: Status code (0 on success, 1 on failure).
- */
-int	ms_handle_redirections(t_redirect_node *redir, t_shell *shell)
-{
-	int	fd;
-
-	if (redir->type == NODE_REDIRECT_IN)
-	{
-		fd = open(redir->filename, O_RDONLY);
-		if (fd < 0)
-		{
-			perror(redir->filename);
-			return (1);
-		}
-		dup2(fd, STDIN_FILENO);
-		close(fd);
-	}
-	else if (redir->type == NODE_REDIRECT_OUT)
-	{
-		fd = open(redir->filename, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-		if (fd < 0)
-		{
-			perror(redir->filename);
-			return (1);
-		}
-		dup2(fd, STDOUT_FILENO);
-		close(fd);
-	}
-	else if (redir->type == NODE_REDIRECT_APPEND)
-	{
-		fd = open(redir->filename, O_WRONLY | O_CREAT | O_APPEND, 0644);
-		if (fd < 0)
-		{
-			perror(redir->filename);
-			return (1);
-		}
-		dup2(fd, STDOUT_FILENO);
-		close(fd);
-	}
-	else if (redir->type == NODE_REDIRECT_HEREDOC)
-	{
-		/* Implement here-document handling */
-		// For simplicity, skipping implementation details
-	}
-	return (0);
-}
-```
-
----
-
-## 6. Handling Pipelines
-
-Pipelines allow the output of one command to be used as the input of another. This is achieved by connecting commands via pipes.
-
-### 6.1 Pipeline Mechanism
-
-- **Pipe Creation:** Use `pipe()` to create a unidirectional data channel.
-- **Fork Processes:** For each command in the pipeline, fork a child process.
-- **Redirect File Descriptors:**
-  - **First Command:** Redirect standard output to the write end of the pipe.
-  - **Middle Commands:** Redirect standard input from the read end and standard output to the next pipe's write end.
-  - **Last Command:** Redirect standard input from the read end of the previous pipe.
-- **Close Unused File Descriptors:** Ensure all unused file descriptors are closed to prevent resource leaks.
-- **Wait for Processes:** Use `waitpid()` to wait for all child processes to finish.
-
-### 6.2 Implementation
-
-1. **Create Pipe:** Initialize a pipe using `pipe()`.
-2. **Fork First Child:** Execute the left command, redirecting its output to the pipe.
-3. **Fork Second Child:** Execute the right command, redirecting its input from the pipe.
-4. **Close Pipe Ends:** In the parent process, close both ends of the pipe.
-5. **Wait for Children:** Wait for both child processes to complete.
-
-### 6.3 Code Example
-
-**`execute_pipeline.c`**
-
-```c
-#include "exec.h"
-
-/**
- * ms_execute_pipeline - Executes a pipeline of two commands.
- * @pipe_node: The pipeline node containing left and right AST nodes.
- * @shell: The shell state.
- *
- * Return: Status code of the last command in the pipeline.
- */
-int	ms_execute_pipeline(t_pipe_node *pipe_node, t_shell *shell)
-{
-	int	pipefd[2];
-	pid_t	pid1, pid2;
-	int	status;
-
-	if (pipe(pipefd) == -1)
-	{
-		ms_handle_error("pipe failed");
-		return (1);
-	}
-
-	pid1 = fork();
-	if (pid1 < 0)
-	{
-		ms_handle_error("fork failed");
-		return (1);
-	}
-	if (pid1 == 0)
-	{
-		/* Child 1: Left Command */
-		dup2(pipefd[1], STDOUT_FILENO); // Redirect stdout to pipe write end
-		close(pipefd[0]); // Close unused read end
-		close(pipefd[1]);
-		ms_execute_ast(pipe_node->left, shell);
-		exit(EXIT_FAILURE);
-	}
-
-	pid2 = fork();
-	if (pid2 < 0)
-	{
-		ms_handle_error("fork failed");
-		return (1);
-	}
-	if (pid2 == 0)
-	{
-		/* Child 2: Right Command */
-		dup2(pipefd[0], STDIN_FILENO); // Redirect stdin to pipe read end
-		close(pipefd[1]); // Close unused write end
-		close(pipefd[0]);
-		ms_execute_ast(pipe_node->right, shell);
-		exit(EXIT_FAILURE);
-	}
-
-	/* Parent Process */
-	close(pipefd[0]);
-	close(pipefd[1]);
-	waitpid(pid1, &status, 0);
-	waitpid(pid2, &status, 0);
-	return (WEXITSTATUS(status));
-}
-```
-
----
-
-## 7. Logical Operators
-
-Logical operators (`&&`, `||`) allow conditional execution of commands based on the success or failure of previous commands.
-
-### 7.1 Types of Logical Operators
-
-| Operator | Description                                         |
-|----------|-----------------------------------------------------|
-| `&&`     | Executes the next command only if the previous one succeeded (exit status `0`). |
-| `||`     | Executes the next command only if the previous one failed (non-zero exit status). |
-
-### 7.2 Implementation
-
-1. **Execute Left Command:** Run the first command and capture its exit status.
-2. **Determine Next Action:**
-   - For `&&`: Execute the right command only if the left command succeeded.
-   - For `||`: Execute the right command only if the left command failed.
-3. **Return Status:** The exit status of the last executed command.
-
-### 7.3 Code Example
-
-**`execute_logical.c`**
-
-```c
-#include "exec.h"
-
-/**
- * ms_execute_logical - Executes commands connected by logical operators.
- * @logic: The logical node containing left and right AST nodes.
- * @shell: The shell state.
- *
- * Return: Status code based on logical operator evaluation.
- */
-int	ms_execute_logical(t_logic_node *logic, t_shell *shell)
-{
-	int	left_status;
-
-	left_status = ms_execute_ast(logic->left, shell);
-	if (logic->type == NODE_AND)
-	{
-		if (left_status == 0)
-			return (ms_execute_ast(logic->right, shell));
-		else
-			return (left_status);
-	}
-	else if (logic->type == NODE_OR)
-	{
-		if (left_status != 0)
-			return (ms_execute_ast(logic->right, shell));
-		else
-			return (left_status);
-	}
-	return (1);
-}
-```
-
----
-
-## 8. Subshells
-
-Subshells allow commands to be executed in a separate shell environment, isolating their execution context.
-
-### 8.1 Subshell Mechanism
-
-- **Execution Context:** Commands within a subshell are executed in a child process, ensuring that changes (like directory changes) do not affect the parent shell.
-- **Syntax:** Typically denoted by parentheses `( command )`.
-
-### 8.2 Implementation
-
-1. **Fork a New Process:** Create a child process using `fork()`.
-2. **Child Process:**
-   - Execute the subshell AST.
-   - Exit after execution.
-3. **Parent Process:**
-   - Wait for the child process to complete.
-   - Retrieve and return the exit status.
-
-### 8.3 Code Example
-
-**`execute_subshell.c`**
-
-```c
-#include "exec.h"
-
-/**
- * ms_execute_subshell - Executes commands within a subshell.
- * @subshell: The subshell node containing the child AST node.
- * @shell: The shell state.
- *
- * Return: Status code of the subshell execution.
- */
-int	ms_execute_subshell(t_subshell_node *subshell, t_shell *shell)
-{
-	pid_t	pid;
-	int		status;
-
-	pid = fork();
-	if (pid < 0)
-	{
-		ms_handle_error("fork failed");
-		return (1);
-	}
-	if (pid == 0)
-	{
-		/* Child Process: Execute the subshell AST */
-		ms_execute_ast(subshell->child, shell);
-		exit(EXIT_FAILURE);
-	}
-	else
-	{
-		/* Parent Process */
-		waitpid(pid, &status, 0);
-		if (WIFEXITED(status))
-			return (WEXITSTATUS(status));
-		else
-			return (1);
-	}
-}
-```
-
----
-
-## 9. Environment Variable Management
-
-Environment variables are crucial for configuring the shell environment and are passed to external commands.
-
-### 9.1 Environment Structure
-
-The shell maintains environment variables using a linked list structure:
-
-**`minishell.h`**
-
-```c
-typedef struct s_env
-{
-	char			*var;
-	char			*value;
-	struct s_env	*next;
-}				t_env;
-
-typedef struct s_env_data
-{
-	bool	env_exist;
-	int		shell_lvl;
-	t_env	*env;
-	char	*path;
-	char	*term;
-	char	*shell;
-}				t_env_data;
-
-typedef struct s_shell
-{
-	t_env_data	*env_data;
-	char		*user_input;
-	int			error_code;
-	t_gc		*gcl;
-}				t_shell;
-```
-
-### 9.2 Implementation
-
-1. **Convert Linked List to Array:** Before executing external commands, convert the linked list of environment variables to a null-terminated array of strings (`char **envp`).
-2. **Pass to `execve()`:** Use the constructed `envp` array when calling `execve()`.
-
-### 9.3 Code Example
-
-**`environment.c`**
-
-```c
-#include "exec.h"
-
-/**
- * ms_get_envp - Converts the environment linked list to an array.
- * @env_data: The environment data containing the linked list.
- *
- * Return: Null-terminated array of environment variables.
- */
-char	**ms_get_envp(t_env_data *env_data)
-{
-	int		count = 0;
-	t_env	*env = env_data->env;
-	char	**envp;
-	int		i = 0;
-
-	/* Count the number of environment variables */
-	while (env)
-	{
-		count++;
-		env = env->next;
-	}
-
-	/* Allocate memory for envp */
-	envp = gc_malloc(sizeof(char *) * (count + 1)); // Using libgc
-	if (!envp)
-	{
-		ms_handle_error("Failed to allocate memory for envp");
-		return (NULL);
-	}
-
-	/* Populate envp array */
-	env = env_data->env;
-	while (env)
-	{
-		envp[i++] = ft_strjoin(env->var, "=");
-		envp[i - 1] = ft_strjoin(envp[i - 1], env->value);
-		env = env->next;
-	}
-	envp[i] = NULL;
-	return (envp);
-}
-```
-
----
-
-## 10. Error Handling
-
-Robust error handling ensures that the shell gracefully manages and reports errors encountered during execution.
-
-### 10.1 Implementation
-
-1. **Check Return Values:** After each critical operation (e.g., `fork()`, `execve()`, `open()`), check the return value for errors.
-2. **Report Errors:** Use `perror()` or custom error messages to inform the user.
-3. **Maintain Exit Status:** Update the shell's exit status based on the encountered errors.
-
-### 10.2 Code Example
-
-**`error_handling.c`**
-
-```c
-#include "exec.h"
-
-/**
- * ms_handle_error - Handles and reports errors.
- * @msg: The error message to display.
- */
-void	ms_handle_error(const char *msg)
-{
-	perror(msg);
-}
-```
-
----
-
-## 11. Signal Handling
-
-Proper signal handling ensures that the shell responds appropriately to user interrupts and system signals.
-
-### 11.1 Implementation
-
-1. **Initialize Signal Handlers:** Set up custom handlers for signals like `SIGINT` (`Ctrl-C`), `SIGQUIT` (`Ctrl-\`), etc.
-2. **Restore Default Behavior in Child Processes:** Ensure that child processes have default signal behaviors to handle termination signals properly.
-3. **Ignore Signals When Necessary:** Some signals may need to be ignored in specific contexts to prevent unintended behavior.
-
-### 11.2 Code Example
-
-**`signal_handling.c`**
-
-```c
-#include "exec.h"
-
-/**
- * ms_init_std_signal - Initializes standard signal handlers.
- */
-void	ms_init_std_signal(void)
-{
-	struct sigaction sa;
-
-	sa.sa_handler = handle_sigint; // Custom handler for SIGINT
-	sigemptyset(&sa.sa_mask);
-	sa.sa_flags = SA_RESTART;
-	sigaction(SIGINT, &sa, NULL);
-
-	/* Ignore SIGQUIT */
-	sa.sa_handler = SIG_IGN;
-	sigaction(SIGQUIT, &sa, NULL);
-}
-
-/**
- * ms_stop_std_signal - Restores default signal handlers.
- */
-void	ms_stop_std_signal(void)
-{
-	struct sigaction sa;
-
-	sa.sa_handler = SIG_DFL;
-	sigemptyset(&sa.sa_mask);
-	sa.sa_flags = 0;
-	sigaction(SIGINT, &sa, NULL);
-	sigaction(SIGQUIT, &sa, NULL);
-}
-
-/**
- * handle_sigint - Custom handler for SIGINT.
- * @signum: Signal number.
- */
-void	handle_sigint(int signum)
-{
-	(void)signum;
-	ft_putchar_fd('\n', STDOUT_FILENO);
-	rl_on_new_line();
-	rl_replace_line("", 0);
-	rl_redisplay();
-}
-```
-
----
-
-## 12. Integration with Existing Modules
-
-The execution module integrates seamlessly with existing modules like tokenization and AST parsing. Here's how the components interact:
-
-1. **Tokenization:** User input is tokenized into a linked list of tokens.
-2. **AST Parsing:** Tokens are parsed into an AST representing the command structure.
-3. **Execution:** The AST is traversed and executed by the execution module.
-
-**`main.c`**
+**`main.c` Example:**
 
 ```c
 #include "minishell.h"
@@ -852,49 +468,49 @@ The execution module integrates seamlessly with existing modules like tokenizati
 
 int	main(int argc, char **argv, char **envp)
 {
-	t_shell		*shell;
-	t_token		*tokens;
-	t_ast_node	*ast;
+    t_shell		*shell;
+    t_token		*tokens;
+    t_ast_node	*ast;
 
-	shell = ms_init_shell(argc, argv, envp);
-	ms_init_std_signal();
-	while (1)
-	{
-		shell->user_input = ms_get_user_input(shell);
-		if (!shell->user_input)
-			break;
-		tokens = ms_tokenize(shell->user_input, shell->gcl);
-		if (!tokens)
-		{
-			free(shell->user_input);
-			continue;
-		}
-		ast = ms_parse_tokens(tokens, shell->gcl);
-		ms_execute_ast(ast, shell);
-		free(shell->user_input);
-	}
-	ms_stop_std_signal();
-	gc_collect(); // Clean up allocated memory
-	return (shell->error_code);
+    shell = ms_init_shell(argc, argv, envp);
+    ms_init_std_signal();
+    while (1)
+    {
+        shell->user_input = ms_get_user_input(shell);
+        if (!shell->user_input)
+            break;
+        tokens = ms_tokenize(shell->user_input, shell->gcl);
+        if (!tokens)
+        {
+            free(shell->user_input);
+            continue;
+        }
+        ast = ms_parse_tokens(tokens, shell->gcl);
+        ms_execute_ast(ast, shell);
+        free(shell->user_input);
+    }
+    ms_stop_std_signal();
+    gc_collect(); // Clean up allocated memory
+    return (shell->error_code);
 }
 ```
 
 ---
 
-## 13. Testing the Execution Module
+## 5. Testing the Execution Module
 
-Testing ensures that each component of the execution module functions as expected. The project utilizes the **Check** framework and **CTest** for unit testing.
+Ensuring the reliability and correctness of the execution module is paramount. The project utilizes the **Check** framework and **CTest** for unit testing.
 
-### 13.1 Unit Tests
+### 5.1 Unit Tests
 
-- **Built-in Commands:** Verify correct behavior of built-ins like `cd`, `echo`, etc.
+- **Built-in Commands:** Verify correct behavior of built-ins like `cd`, `echo`, `pwd`, etc.
 - **External Commands:** Test execution of standard external commands like `ls`, `pwd`.
 - **Redirections:** Ensure input/output redirections work as intended.
 - **Pipelines:** Test pipelines connecting multiple commands.
 - **Logical Operators:** Verify conditional execution using `&&` and `||`.
 - **Subshells:** Test execution within subshells.
 
-### 13.2 Example Test Case
+### 5.2 Example Test Case
 
 **`test_execute_builtin_cd.c`**
 
@@ -907,18 +523,18 @@ Testing ensures that each component of the execution module functions as expecte
  */
 START_TEST(test_builtin_cd_success)
 {
-	t_shell *shell = ms_init_shell(0, NULL, NULL);
-	t_cmd_node cmd;
-	
-	cmd.argv = (char *[]){"cd", "/tmp", NULL};
-	cmd.argc = 2;
-	
-	int status = ms_execute_builtin(&cmd, shell);
-	ck_assert_int_eq(status, 0);
-	char *cwd = getcwd(NULL, 0);
-	ck_assert_str_eq(cwd, "/tmp");
-	free(cwd);
-	gc_collect();
+    t_shell *shell = ms_init_shell(0, NULL, NULL);
+    t_cmd_node cmd;
+    
+    cmd.argv = (char *[]){"cd", "/tmp", NULL};
+    cmd.argc = 2;
+    
+    int status = ms_execute_builtin(&cmd, shell);
+    ck_assert_int_eq(status, 0);
+    char *cwd = getcwd(NULL, 0);
+    ck_assert_str_eq(cwd, "/tmp");
+    free(cwd);
+    gc_collect();
 }
 END_TEST
 
@@ -927,15 +543,15 @@ END_TEST
  */
 START_TEST(test_builtin_cd_failure)
 {
-	t_shell *shell = ms_init_shell(0, NULL, NULL);
-	t_cmd_node cmd;
-	
-	cmd.argv = (char *[]){"cd", "/nonexistent", NULL};
-	cmd.argc = 2;
-	
-	int status = ms_execute_builtin(&cmd, shell);
-	ck_assert_int_ne(status, 0);
-	gc_collect();
+    t_shell *shell = ms_init_shell(0, NULL, NULL);
+    t_cmd_node cmd;
+    
+    cmd.argv = (char *[]){"cd", "/nonexistent", NULL};
+    cmd.argc = 2;
+    
+    int status = ms_execute_builtin(&cmd, shell);
+    ck_assert_int_ne(status, 0);
+    gc_collect();
 }
 END_TEST
 
@@ -944,30 +560,30 @@ END_TEST
  */
 Suite *execute_suite(void)
 {
-	Suite *s;
-	TCase *tc_core;
+    Suite *s;
+    TCase *tc_core;
 
-	s = suite_create("Execute");
-	tc_core = tcase_create("Core");
+    s = suite_create("Execute");
+    tc_core = tcase_create("Core");
 
-	tcase_add_test(tc_core, test_builtin_cd_success);
-	tcase_add_test(tc_core, test_builtin_cd_failure);
-	suite_add_tcase(s, tc_core);
-	return (s);
+    tcase_add_test(tc_core, test_builtin_cd_success);
+    tcase_add_test(tc_core, test_builtin_cd_failure);
+    suite_add_tcase(s, tc_core);
+    return (s);
 }
 
 int	main(void)
 {
-	int number_failed;
-	Suite *s;
-	SRunner *sr;
+    int number_failed;
+    Suite *s;
+    SRunner *sr;
 
-	s = execute_suite();
-	sr = srunner_create(s);
-	srunner_run_all(sr, CK_NORMAL);
-	number_failed = srunner_ntests_failed(sr);
-	srunner_free(sr);
-	return (number_failed == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+    s = execute_suite();
+    sr = srunner_create(s);
+    srunner_run_all(sr, CK_NORMAL);
+    number_failed = srunner_ntests_failed(sr);
+    srunner_free(sr);
+    return (number_failed == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 ```
 
