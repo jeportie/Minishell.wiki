@@ -602,3 +602,291 @@ int	main(void)
 ```
 
 ---
+Certainly! Let's encapsulate the code into functions to improve modularity and reusability. Below is how you can structure the code:
+
+```c
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include <stdio.h>
+
+/**
+ * ms_wait_for_children - Waits for all child processes to finish.
+ * @last_pid: The process ID of the last command in the pipeline.
+ * @num_children: The number of child processes to wait for.
+ *
+ * This function waits for all child processes to terminate.
+ * It captures the exit status of the last command in the pipeline.
+ *
+ * Return: The exit status of the last command, or -1 on error.
+ */
+int ms_wait_for_children(pid_t last_pid, int num_children) {
+    int status;
+    int final_exit_status = 0;
+
+    while (num_children > 0) {
+        pid_t pid = waitpid(-1, &status, 0);
+        if (pid == -1) {
+            perror("waitpid failed");
+            return -1;
+        }
+        if (pid == last_pid) {
+            if (WIFEXITED(status)) {
+                final_exit_status = WEXITSTATUS(status);
+            } else if (WIFSIGNALED(status)) {
+                final_exit_status = 128 + WTERMSIG(status);
+            }
+        }
+        num_children--;
+    }
+
+    return final_exit_status;
+}
+```
+
+**Explanation:**
+
+- **`ms_wait_for_children` Function:**
+  - **Purpose:** Waits for all child processes to finish and captures the exit status of the last command.
+  - **Parameters:**
+    - `pid_t last_pid`: The PID of the last command in the pipeline.
+    - `int num_children`: The total number of child processes to wait for.
+  - **Return Value:** The exit status of the last command, or `-1` if an error occurs.
+  - **Logic:**
+    - Uses `waitpid(-1, &status, 0)` to wait for any child process.
+    - Decrements `num_children` after each child process terminates.
+    - Checks if the terminated child process is the last command and captures its exit status.
+    - Handles both normal termination and signal-induced termination.
+
+**Integrating the Function into Your Pipeline Execution Code:**
+
+Here's how you might use `ms_wait_for_children` within your pipeline execution function:
+
+```c
+int ms_execute_pipeline(t_pipe_node *pipe_node, t_shell *shell) {
+    int pipefd[2];
+    pid_t pid1, pid2;
+    int num_children = 0;
+    pid_t last_pid;
+
+    if (pipe(pipefd) == -1) {
+        ms_handle_error("pipe failed");
+        return 1;
+    }
+
+    // Fork the first child process
+    pid1 = fork();
+    if (pid1 < 0) {
+        ms_handle_error("fork failed");
+        return 1;
+    }
+    if (pid1 == 0) {
+        // Child 1: Left Command
+        dup2(pipefd[1], STDOUT_FILENO); // Redirect stdout to pipe write end
+        close(pipefd[0]); // Close unused read end
+        close(pipefd[1]);
+        ms_execute_ast(pipe_node->left, shell);
+        exit(EXIT_FAILURE); // In case ms_execute_ast returns
+    }
+    num_children++;
+
+    // Fork the second child process
+    pid2 = fork();
+    if (pid2 < 0) {
+        ms_handle_error("fork failed");
+        return 1;
+    }
+    if (pid2 == 0) {
+        // Child 2: Right Command
+        dup2(pipefd[0], STDIN_FILENO); // Redirect stdin to pipe read end
+        close(pipefd[1]); // Close unused write end
+        close(pipefd[0]);
+        ms_execute_ast(pipe_node->right, shell);
+        exit(EXIT_FAILURE); // In case ms_execute_ast returns
+    }
+    num_children++;
+    last_pid = pid2; // The last command's PID
+
+    // Parent Process
+    close(pipefd[0]);
+    close(pipefd[1]);
+
+    // Wait for all child processes
+    int exit_status = ms_wait_for_children(last_pid, num_children);
+    if (exit_status == -1) {
+        // Handle error
+        return 1;
+    }
+    return exit_status;
+}
+```
+
+**Explanation:**
+
+- **`ms_execute_pipeline` Function:**
+  - Forks child processes for each command in the pipeline.
+  - Sets up the appropriate file descriptor redirections.
+  - Keeps track of the number of child processes and the PID of the last command.
+  - Uses `ms_wait_for_children` to wait for all child processes and retrieve the exit status.
+
+**Handling Multiple Commands in a Pipeline:**
+
+For pipelines with more than two commands, you can generalize the approach:
+
+```c
+int ms_execute_multi_pipeline(t_ast_node *pipeline, t_shell *shell) {
+    int num_children = 0;
+    pid_t last_pid;
+    int prev_fd = -1; // Previous pipe read end
+
+    while (pipeline) {
+        int pipefd[2];
+        if (pipeline->next) {
+            if (pipe(pipefd) == -1) {
+                ms_handle_error("pipe failed");
+                return 1;
+            }
+        } else {
+            // Last command; no pipe needed
+            pipefd[0] = -1;
+            pipefd[1] = -1;
+        }
+
+        pid_t pid = fork();
+        if (pid < 0) {
+            ms_handle_error("fork failed");
+            return 1;
+        }
+        if (pid == 0) {
+            // Child Process
+            if (prev_fd != -1) {
+                dup2(prev_fd, STDIN_FILENO); // Read from previous pipe
+                close(prev_fd);
+            }
+            if (pipefd[1] != -1) {
+                dup2(pipefd[1], STDOUT_FILENO); // Write to current pipe
+                close(pipefd[1]);
+            }
+            if (pipefd[0] != -1)
+                close(pipefd[0]);
+
+            ms_execute_ast(pipeline->command, shell);
+            exit(EXIT_FAILURE);
+        }
+        // Parent Process
+        num_children++;
+        last_pid = pid;
+
+        if (prev_fd != -1)
+            close(prev_fd);
+        if (pipefd[1] != -1)
+            close(pipefd[1]);
+
+        prev_fd = pipefd[0];
+        pipeline = pipeline->next;
+    }
+
+    if (prev_fd != -1)
+        close(prev_fd);
+
+    // Wait for all child processes
+    int exit_status = ms_wait_for_children(last_pid, num_children);
+    if (exit_status == -1) {
+        // Handle error
+        return 1;
+    }
+    return exit_status;
+}
+```
+
+**Explanation:**
+
+- **`ms_execute_multi_pipeline` Function:**
+  - Iterates over each command in the pipeline.
+  - Sets up pipes between commands.
+  - Forks a child process for each command.
+  - Manages file descriptors to ensure correct data flow.
+  - Keeps track of the number of child processes and the PID of the last command.
+  - Uses `ms_wait_for_children` to wait for all child processes.
+
+**Note:**
+
+- You may need to adjust data structures (like `t_ast_node` and `pipeline->next`) to fit your implementation.
+- Ensure proper error handling and resource cleanup to prevent leaks and zombie processes.
+
+**Example Usage:**
+
+Suppose you have the command `cat | cat | ls`, and you parse it into a linked list of commands. You can execute it as follows:
+
+```c
+int ms_execute_pipeline_command(t_ast_node *pipeline, t_shell *shell) {
+    return ms_execute_multi_pipeline(pipeline, shell);
+}
+```
+
+**Summary of Steps:**
+
+1. **Parsing the Pipeline:**
+   - Parse the input command into a series of AST nodes representing each command in the pipeline.
+   
+2. **Executing the Pipeline:**
+   - Use `ms_execute_multi_pipeline` to execute the pipeline.
+   - This function handles setting up pipes, forking child processes, and managing file descriptors.
+
+3. **Waiting for Child Processes:**
+   - Use `ms_wait_for_children` to wait for all child processes to finish.
+   - Captures the exit status of the last command in the pipeline.
+
+4. **Returning the Exit Status:**
+   - The exit status of the last command is used as the exit status of the entire pipeline.
+
+**Additional Helper Functions:**
+
+You may also consider adding helper functions for:
+
+- **Counting Commands in a Pipeline:**
+  ```c
+  int count_commands_in_pipeline(t_ast_node *pipeline) {
+      int count = 0;
+      while (pipeline) {
+          count++;
+          pipeline = pipeline->next;
+      }
+      return count;
+  }
+  ```
+
+- **Closing File Descriptors:**
+  ```c
+  void close_pipe(int pipefd[2]) {
+      if (pipefd[0] != -1)
+          close(pipefd[0]);
+      if (pipefd[1] != -1)
+          close(pipefd[1]);
+  }
+  ```
+
+**Integrating into Your Shell:**
+
+Ensure that your shell's main execution loop correctly identifies pipelines and uses the appropriate execution functions.
+
+- **For Single Commands:**
+  - Use `ms_execute_command`.
+
+- **For Pipelines:**
+  - Use `ms_execute_pipeline` or `ms_execute_multi_pipeline`.
+
+- **For Logical Operators:**
+  - Use `ms_execute_logical`.
+
+**Testing:**
+
+- Test with simple pipelines like `ls | grep txt`.
+- Test with multiple commands like `cat | cat | ls`.
+- Ensure that built-in commands within pipelines behave as expected.
+
+**Conclusion:**
+
+By encapsulating the waiting mechanism into `ms_wait_for_children`, you simplify the management of child processes and ensure that the shell accurately captures the exit status of the last command in a pipeline.
+
+Let me know if you need further assistance or clarification on any part of the code!
