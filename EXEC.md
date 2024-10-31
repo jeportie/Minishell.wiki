@@ -885,8 +885,383 @@ Ensure that your shell's main execution loop correctly identifies pipelines and 
 - Test with multiple commands like `cat | cat | ls`.
 - Ensure that built-in commands within pipelines behave as expected.
 
-**Conclusion:**
 
-By encapsulating the waiting mechanism into `ms_wait_for_children`, you simplify the management of child processes and ensure that the shell accurately captures the exit status of the last command in a pipeline.
+```c
+/* ************************************************************************** */
+/*                                                                            */
+/*                                                        :::      ::::::::   */
+/*   exec.h                                             :+:      :+:    :+:   */
+/*                                                    +:+ +:+         +:+     */
+/*   By: jeportie <jeportie@student.42.fr>          +#+  +:+       +#+        */
+/*                                                +#+#+#+#+#+   +#+           */
+/*   Created: 2024/10/31 15:15:58 by jeportie          #+#    #+#             */
+/*   Updated: 2024/10/31 16:30:00 by jeportie         ###   ########.fr       */
+/*                                                                            */
+/* ************************************************************************** */
 
-Let me know if you need further assistance or clarification on any part of the code!
+#ifndef EXEC_H
+# define EXEC_H
+
+# include "ast.h"
+# include "minishell.h"
+# include <stdbool.h>
+# include <sys/types.h>
+
+/*
+** =============================================================================
+** EXECUTION MODULE
+** =============================================================================
+**
+** This module is responsible for executing commands parsed into an Abstract
+** Syntax Tree (AST). It handles built-in commands, external commands, input
+** and output redirections, pipelines, logical operators, subshells, environment
+** variable management, error handling, and signal management.
+**
+** The main entry point is ms_execute_ast, which recursively traverses the AST
+** and executes each node based on its type.
+**
+*/
+
+/*
+** -----------------------------------------------------------------------------
+** Structures for Execution Context
+** -----------------------------------------------------------------------------
+*/
+
+/**
+ * struct s_exec_context - Execution context for a command or pipeline.
+ * @stdin_fd: File descriptor for standard input.
+ * @stdout_fd: File descriptor for standard output.
+ * @stderr_fd: File descriptor for standard error.
+ * @envp: Null-terminated array of environment variables.
+ * @shell: Pointer to the shell state.
+ * @is_subprocess: Flag indicating if execution is in a subprocess.
+ * @exit_status: Exit status of the last executed command.
+ *
+ * This structure holds the execution context for a command or pipeline,
+ * including file descriptors, environment variables, and shell state.
+ */
+typedef struct s_exec_context
+{
+	int			stdin_fd;
+	int			stdout_fd;
+	int			stderr_fd;
+	char		**envp;
+	t_shell		*shell;
+	bool		is_subprocess;
+	int			exit_status;
+}				t_exec_context;
+
+/**
+ * struct s_process - Represents a child process.
+ * @pid: Process ID of the child process.
+ * @is_last: Flag indicating if this is the last process in a pipeline.
+ *
+ * This structure is used to keep track of child processes, especially in pipelines.
+ */
+typedef struct s_process
+{
+	pid_t		pid;
+	bool		is_last;
+}				t_process;
+
+/**
+ * struct s_pipeline - Represents a pipeline of commands.
+ * @processes: Array of child processes in the pipeline.
+ * @num_processes: Number of processes in the pipeline.
+ *
+ * This structure organizes the processes involved in a pipeline, allowing
+ * for easier management of their execution and exit statuses.
+ */
+typedef struct s_pipeline
+{
+	t_process	*processes;
+	int			num_processes;
+}				t_pipeline;
+
+/*
+** -----------------------------------------------------------------------------
+** Main Execution Function
+** -----------------------------------------------------------------------------
+*/
+
+/**
+ * ms_execute_ast - Executes the AST starting from the given node.
+ * @node: The current AST node to execute.
+ * @shell: The shell state containing environment variables and other data.
+ *
+ * This function traverses the AST recursively, handling each node type
+ * appropriately. It prioritizes pipes and logical operators to manage
+ * execution contexts and environment management correctly.
+ *
+ * Return: Status code of execution (0 on success, non-zero on failure).
+ */
+int		ms_execute_ast(t_ast_node *node, t_shell *shell);
+
+/*
+** -----------------------------------------------------------------------------
+** Command Execution
+** -----------------------------------------------------------------------------
+*/
+
+/**
+ * ms_execute_command - Executes a command node.
+ * @cmd: The command node containing the command and its arguments.
+ * @context: The execution context.
+ *
+ * This function determines whether the command is a built-in or external
+ * command and executes it accordingly.
+ *
+ * Return: Status code of execution.
+ */
+int		ms_execute_command(t_cmd_node *cmd, t_exec_context *context);
+
+/**
+ * ms_execute_builtin - Executes a built-in command.
+ * @cmd: The command node containing the built-in command and its arguments.
+ * @context: The execution context.
+ *
+ * This function executes built-in commands directly within the shell process.
+ * Built-ins include commands like cd, echo, pwd, export, unset, env, and exit.
+ *
+ * Return: Status code of execution.
+ */
+int		ms_execute_builtin(t_cmd_node *cmd, t_exec_context *context);
+
+/**
+ * ms_execute_external - Executes an external command.
+ * @cmd: The command node containing the external command and its arguments.
+ * @context: The execution context.
+ *
+ * This function executes external commands by forking a child process and
+ * using execve() to run the command. It waits for the child process to
+ * complete and returns its exit status.
+ *
+ * Return: Status code of execution.
+ */
+int		ms_execute_external(t_cmd_node *cmd, t_exec_context *context);
+
+/*
+** -----------------------------------------------------------------------------
+** Pipeline Execution
+** -----------------------------------------------------------------------------
+*/
+
+/**
+ * ms_execute_pipeline - Executes a pipeline of commands.
+ * @pipeline_node: The pipeline node containing the sequence of commands.
+ * @context: The execution context.
+ *
+ * This function sets up pipes between commands, forks child processes
+ * for each command, redirects file descriptors appropriately, and executes
+ * the commands in the child processes.
+ *
+ * Return: Status code of the last command in the pipeline.
+ */
+int		ms_execute_pipeline(t_pipe_node *pipeline_node, t_exec_context *context);
+
+/*
+** -----------------------------------------------------------------------------
+** Logical Operators Execution
+** -----------------------------------------------------------------------------
+*/
+
+/**
+ * ms_execute_logical - Executes commands connected by logical operators.
+ * @logic_node: The logical node containing left and right AST nodes.
+ * @context: The execution context.
+ *
+ * This function handles the execution of commands connected by logical
+ * operators (&& and ||). It executes the left command, checks its exit
+ * status, and conditionally executes the right command based on the operator
+ * and the exit status.
+ *
+ * Return: Status code based on logical operator evaluation.
+ */
+int		ms_execute_logical(t_logic_node *logic_node, t_exec_context *context);
+
+/*
+** -----------------------------------------------------------------------------
+** Subshell Execution
+** -----------------------------------------------------------------------------
+*/
+
+/**
+ * ms_execute_subshell - Executes commands within a subshell.
+ * @subshell_node: The subshell node containing the child AST node.
+ * @context: The execution context.
+ *
+ * This function forks a child process to execute the commands within a
+ * subshell, ensuring that any changes (e.g., directory changes) do not
+ * affect the parent shell.
+ *
+ * Return: Status code of the subshell execution.
+ */
+int		ms_execute_subshell(t_subshell_node *subshell_node, t_exec_context *context);
+
+/*
+** -----------------------------------------------------------------------------
+** Redirection Handling
+** -----------------------------------------------------------------------------
+*/
+
+/**
+ * ms_handle_redirections - Handles input/output redirections.
+ * @redir_list: The list of redirection nodes.
+ * @context: The execution context.
+ *
+ * This function sets up input/output redirections by opening the specified
+ * files and duplicating file descriptors using dup2(). It supports input
+ * redirection (<), output redirection (>), append redirection (>>),
+ * and here-document redirection (<<).
+ *
+ * Return: Status code (0 on success, non-zero on failure).
+ */
+int		ms_handle_redirections(t_redirect_list *redir_list, t_exec_context *context);
+
+/*
+** -----------------------------------------------------------------------------
+** Environment Management
+** -----------------------------------------------------------------------------
+*/
+
+/**
+ * ms_get_envp - Converts the environment linked list to an array.
+ * @env_data: The environment data containing the linked list.
+ *
+ * This function traverses the environment linked list and constructs a
+ * null-terminated array of strings in the format "VAR=VALUE", suitable for
+ * passing to execve().
+ *
+ * Return: Null-terminated array of environment variables.
+ */
+char	**ms_get_envp(t_env_data *env_data);
+
+/*
+** -----------------------------------------------------------------------------
+** Error Handling
+** -----------------------------------------------------------------------------
+*/
+
+/**
+ * ms_handle_error - Handles and reports errors.
+ * @msg: The error message to display.
+ *
+ * This function uses perror() or custom error messages to display errors
+ * related to system call failures or custom error conditions.
+ */
+void	ms_handle_error(const char *msg);
+
+/*
+** -----------------------------------------------------------------------------
+** Utility Functions
+** -----------------------------------------------------------------------------
+*/
+
+/**
+ * ms_is_builtin - Checks if a command is a built-in command.
+ * @cmd: The command string to check.
+ *
+ * This function compares the given command string against a list of built-in
+ * commands to determine if it is a built-in.
+ *
+ * Return: true if the command is a built-in, false otherwise.
+ */
+bool	ms_is_builtin(const char *cmd);
+
+/* Additional utility function declarations can be added here */
+
+#endif /* EXEC_H */
+/* ************************************************************************** */
+```
+
+---
+
+## **Explanation of Added Structures**
+
+### **1. Execution Context (`t_exec_context`)**
+
+- **Purpose:** To encapsulate all the necessary information required during the execution of commands or pipelines.
+- **Members:**
+  - **`stdin_fd`, `stdout_fd`, `stderr_fd`:** File descriptors for standard input, output, and error. These allow for redirections to be handled cleanly.
+  - **`envp`:** The environment variables array, suitable for passing to `execve()`.
+  - **`shell`:** A pointer to the `t_shell` structure, giving access to the shell's state, environment variables, and other data.
+  - **`is_subprocess`:** A flag indicating if the execution is occurring within a subprocess (useful for subshells).
+  - **`exit_status`:** Stores the exit status of the last executed command, allowing for proper handling of logical operators.
+
+- **Benefits:**
+  - Centralizes execution-related data, making it easier to pass around and manage.
+  - Simplifies function signatures by reducing the number of parameters.
+  - Enhances maintainability by grouping related data together.
+
+### **2. Process Structure (`t_process`)**
+
+- **Purpose:** To represent a child process, particularly within pipelines.
+- **Members:**
+  - **`pid`:** The process ID of the child process.
+  - **`is_last`:** A flag indicating if this process is the last one in the pipeline, important for capturing the correct exit status.
+
+- **Benefits:**
+  - Facilitates tracking of child processes, especially when waiting for them to finish.
+  - Helps in managing exit statuses and determining when all processes have completed.
+
+### **3. Pipeline Structure (`t_pipeline`)**
+
+- **Purpose:** To represent a pipeline consisting of multiple processes.
+- **Members:**
+  - **`processes`:** An array of `t_process` structures, each representing a command in the pipeline.
+  - **`num_processes`:** The number of processes in the pipeline.
+
+- **Benefits:**
+  - Organizes pipeline-related data, making it easier to manage the execution flow.
+  - Simplifies the process of waiting for all child processes and capturing their exit statuses.
+
+---
+
+## **Updates to Function Signatures**
+
+- **Changed `t_shell *shell` to `t_exec_context *context` in function parameters:**
+  - Functions like `ms_execute_command`, `ms_execute_builtin`, `ms_execute_external`, and others now accept a `t_exec_context *context` instead of `t_shell *shell`.
+  - **Reason:** The execution context contains the shell state along with other execution-related data, providing a more comprehensive context for execution.
+
+---
+
+## **Benefits of the Updated Design**
+
+1. **Improved Data Organization:**
+   - By introducing structures to encapsulate related data, the code becomes more organized and easier to understand.
+   - Structures like `t_exec_context` and `t_pipeline` group together data that logically belongs together.
+
+2. **Enhanced Readability and Maintainability:**
+   - Functions have clearer and simpler interfaces, accepting a context structure instead of multiple parameters.
+   - Changes to the execution context require updates in fewer places.
+
+3. **Simplified Error Handling:**
+   - Centralizing file descriptors and exit statuses in the execution context makes it easier to handle errors and clean up resources.
+
+4. **Facilitated Extension and Scalability:**
+   - The design is more scalable, allowing for easier addition of new features or modifications to existing ones.
+   - Structures can be extended with new members without significantly impacting existing code.
+
+---
+
+## **Example Usage**
+
+Here's how the updated structures might be used in practice:
+
+```c
+int ms_execute_command(t_cmd_node *cmd, t_exec_context *context)
+{
+    if (ms_is_builtin(cmd->argv[0]))
+        return ms_execute_builtin(cmd, context);
+    else
+        return ms_execute_external(cmd, context);
+}
+```
+
+In this example:
+
+- The `context` provides access to file descriptors, environment variables, and shell state.
+- Functions can modify the `context` as needed, such as updating the `exit_status`.
+
+---
