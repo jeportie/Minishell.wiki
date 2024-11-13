@@ -337,3 +337,39 @@ If after all these steps your submodules are still not being cloned or initializ
 This information will help in diagnosing the issue more precisely.
 
 ---
+To set up SSH for your Git remote, you’ll need to generate an SSH key (if you don’t already have one), add it to your GitHub account, and then change the remote URL to use SSH instead of HTTPS. Here’s how:
+
+1. **Generate an SSH Key (if not already generated)**:
+   ```bash
+   ssh-keygen -t ed25519 -C "your_email@example.com"
+   ```
+   - When prompted, save it to the default location by pressing Enter.
+   - This will generate two files: `~/.ssh/id_ed25519` (your private key) and `~/.ssh/id_ed25519.pub` (your public key).
+
+2. **Add Your SSH Key to the SSH Agent**:
+   ```bash
+   eval "$(ssh-agent -s)"
+   ssh-add ~/.ssh/id_ed25519
+   ```
+
+3. **Copy Your SSH Public Key**:
+   ```bash
+   cat ~/.ssh/id_ed25519.pub
+   ```
+   - Copy the output, which starts with `ssh-ed25519`.
+
+4. **Add the SSH Key to Your GitHub Account**:
+   - Go to [GitHub SSH keys settings](https://github.com/settings/keys).
+   - Click **New SSH Key**, paste the key, and give it a title.
+
+5. **Change Your Git Remote to Use SSH**:
+   In your repository, update the remote URL to SSH:
+   ```bash
+   git remote set-url origin git@github.com:jeportie/VisuTest.git
+   ```
+
+6. **Test the SSH Connection**:
+   ```bash
+   ssh -T git@github.com
+   ```
+   - You should see a success message if everything is set up correctly.
